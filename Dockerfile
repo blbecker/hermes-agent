@@ -87,20 +87,13 @@ RUN curl -L https://github.com/googleworkspace/cli/releases/download/${GOOGLE_WO
     && chmod +x /usr/local/bin/gws \
     && gws --version
 
-# Install Agentmail
-# --prefix /usr/local is explicit: in 1.x node is a symlink into the pm store, so
-# npm's global prefix would otherwise resolve to that store's bin dir, which is
-# not on PATH for the agent -- the CLI would install and then be invisible.
-RUN npm install -g --prefix /usr/local agentmail-cli@latest \
-    && command -v agentmail \
-    && test -x /usr/local/bin/agentmail
-
-# Google Workspace Python deps are already in the 1.x base: the image builds its
-# venv with `pm.build_env --all-extras`, and pyproject's [google] extra pins
-# google-api-python-client / google-auth / -oauthlib / -httplib2 (the closure the
-# google-workspace skill needs). Nothing to install here -- the 0.x image added
-# them by hand because that base did not ship the extra.
-# Assert it at build time so a future base bump that drops the extra fails here
-# instead of in the agent at runtime.
+# No pip/npm installs here on purpose. Runtime dependencies belong to the
+# HermesAgent CR: spec.hermes.packages.npm and .pip install into the data volume
+# ($HERMES_HOME/.npm-packages, .python-packages, served via PATH/PYTHONPATH), so
+# they survive image rebuilds and can change without a new image tag. Baking them
+# into the image also fights 1.x: the venv is sealed and node lives in the pm
+# store, off PATH, so `uv pip install` and a plain `npm install -g` both miss.
+# The one thing worth asserting is that the base still ships the google extra,
+# since the google-workspace skill's deps are baked upstream, not by the CR.
 RUN /opt/hermes/.venv/bin/python -c 'import googleapiclient, google.auth, google_auth_oauthlib, google_auth_httplib2, httplib2; print("google workspace deps present in the base venv")'
 

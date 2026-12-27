@@ -7,7 +7,8 @@ Custom derivative of `nousresearch/hermes-agent` with Rust toolchain pre-install
 ## Features
 - Based on `nousresearch/hermes-agent:v1.1.1` (1.x: sealed venv at `/opt/hermes/.venv`, s6-overlay supervision)
 - Rust toolchain (stable) installed via rustup
-- kubectl, gh, sops, yq, jq, gws and the `agentmail` CLI pre-installed
+- kubectl, gh, sops, yq, jq and the `gws` CLI pre-installed
+- No pip/npm packages baked in: agent CLIs and Python deps are installed by the HermesAgent CR (`spec.hermes.packages.npm` / `.pip`) onto the data volume
 - Maintains upstream user and entrypoint
 - Automatic versioning with GitVersion
 - CI/CD pipeline with GitHub Actions
@@ -30,7 +31,6 @@ docker build --build-arg BASE_IMAGE_TAG=v1.1.1 .
 ### Test the additions
 ```bash
 docker run --rm "${docker_tag}" cargo --version
-docker run --rm "${docker_tag}" agentmail --help
 docker run --rm "${docker_tag}" /opt/hermes/.venv/bin/python -c 'import googleapiclient, google.auth'
 ```
 
@@ -38,7 +38,7 @@ docker run --rm "${docker_tag}" /opt/hermes/.venv/bin/python -c 'import googleap
 
 The container inherits all functionality from the base hermes-agent image (including its entrypoint and s6 supervision) with the extra toolchain available.
 
-Python packages are **not** installed into the image's venv: the 1.x base builds that venv from upstream's `[google]` extra, and anything else belongs in the HermesAgent CR's `spec.hermes.packages.pip` (volume-backed, served via `PYTHONPATH`).
+Neither npm CLIs nor Python packages are installed here. They belong to the HermesAgent CR (`spec.hermes.packages.npm` / `.pip`), which installs them onto the data volume and puts them on `PATH`/`PYTHONPATH` — so a dependency change is a CR edit, not an image rebuild. The only Python deps that come from the image are upstream's own, e.g. the `[google]` extra the 1.x base bakes for the google-workspace skill.
 
 ```bash
 # Run and access shell
