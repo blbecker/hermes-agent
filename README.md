@@ -5,8 +5,11 @@
 Custom derivative of `nousresearch/hermes-agent` with Rust toolchain pre-installed.
 
 ## Features
-- Based on `nousresearch/hermes-agent:v2026.9.24`
+- Based on `nousresearch/hermes-agent:v1.1.1` (1.x: sealed venv at `/opt/hermes/.venv`, s6-overlay supervision)
 - Rust toolchain (stable) installed via rustup
+- Pre-installed CLIs: `kubectl`, `gh`, `sops`, `yq`, `jq`, `gws`, `helm` (3.x), `uv`/`uvx`, `cargo`/`rustc`
+- Diagnostics and archives: `dig`/`host`/`nslookup` (bind9-dnsutils), `ip`/`ss`, `nc`, `lsof`, `file`, `less`, `zip`/`unzip`, `rsync`, `sqlite3`, `shellcheck`, `age`, `pdftotext`
+- No pip/npm packages baked in: agent CLIs and Python deps are installed by the HermesAgent CR (`spec.hermes.packages.npm` / `.pip`) onto the data volume
 - Maintains upstream user and entrypoint
 - Automatic versioning with GitVersion
 - CI/CD pipeline with GitHub Actions
@@ -23,17 +26,20 @@ docker build . -t "${docker_tag}"
 
 ### Build from specific base version
 ```bash
-docker build --build-arg BASE_IMAGE_TAG=v2026.9.24 .
+docker build --build-arg BASE_IMAGE_TAG=v1.1.1 .
 ```
 
-### Test Rust installation
+### Test the additions
 ```bash
 docker run --rm "${docker_tag}" cargo --version
+docker run --rm "${docker_tag}" /opt/hermes/.venv/bin/python -c 'import googleapiclient, google.auth'
 ```
 
 ## Usage
 
-The container inherits all functionality from the base hermes-agent image with Rust toolchain available.
+The container inherits all functionality from the base hermes-agent image (including its entrypoint and s6 supervision) with the extra toolchain available.
+
+Neither npm CLIs nor Python packages are installed here. They belong to the HermesAgent CR (`spec.hermes.packages.npm` / `.pip`), which installs them onto the data volume and puts them on `PATH`/`PYTHONPATH` — so a dependency change is a CR edit, not an image rebuild. The only Python deps that come from the image are upstream's own, e.g. the `[google]` extra the 1.x base bakes for the google-workspace skill.
 
 ```bash
 # Run and access shell

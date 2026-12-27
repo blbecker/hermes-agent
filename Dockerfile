@@ -1,15 +1,32 @@
-ARG BASE_IMAGE_TAG=v0.23.6
+# Base is the 1.x line: the Hermes install is a sealed uv venv at /opt/hermes/.venv
+# and the pinned toolchain (uv, node, ffmpeg, ...) lives in the pm store under
+# /opt/hermes/tools -- neither uv nor the store's bin dirs are on PATH. Python
+# packages are added by rebuilding that venv upstream or by the HermesAgent CR's
+# packages.pip (volume-backed, PYTHONPATH), never by pip/uv into the image's venv.
+ARG BASE_IMAGE_TAG=v1.1.1@sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f
 FROM nousresearch/hermes-agent:${BASE_IMAGE_TAG}
 
 ARG GITHUB_CLI_VERSION=2.102.0
 ARG SOPS_VERSION=3.13.3
 ARG YQ_VERSION=v4.54.1
+# uv is pinned here rather than taken from the base: 1.x keeps its copy inside the
+# pm store for build-time use and deliberately leaves uv/uvx off PATH, but the
+# agent shell needs them (`uvx <tool>` / `uv tool install` -> per-tool venvs under
+# ~/.local, which is how ansible-style isolated toolchains get run here).
+ARG UV_VERSION=0.14.0
+# Helm 3, to match the helm-controller that renders this cluster's HelmReleases.
+ARG HELM_VERSION=v3.22.2
 
 # Install kubectl
 ARG KUBECTL_VERSION=v1.36
 ARG GOOGLE_WORKSPACE_CLI_VERSION=v0.22.5
 
-# Install system dependencies for Rust, GitHub CLI, and audio analysis Python packages
+# System dependencies: Rust/GitHub CLI build deps, audio analysis, and the
+# diagnostics/archive set the agent reaches for constantly -- DNS (bind9-dnsutils),
+# listening sockets (iproute2's `ss`), raw port probes (nc), open files (lsof),
+# archives (zip/unzip), sqlite3 for state.db-class stores, file/less/rsync/
+# shellcheck/age/pdftotext. Kept small on purpose: no editors, no tcpdump/strace
+# (the pod only sees its own netns), no ImageMagick/pandoc (the skills use Python).
 RUN apt-get update && apt-get install -y \
     curl \
     build-essential \
@@ -23,6 +40,19 @@ RUN apt-get update && apt-get install -y \
     jq \
     gnupg \
     ca-certificates \
+    bind9-dnsutils \
+    iproute2 \
+    netcat-openbsd \
+    lsof \
+    file \
+    less \
+    zip \
+    unzip \
+    rsync \
+    sqlite3 \
+    shellcheck \
+    age \
+    poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 
 # PATH for volume-backed CLIs (CR packages.npm / packages.pip, uv tools, ~/.local/bin).
@@ -82,9 +112,39 @@ RUN curl -L https://github.com/googleworkspace/cli/releases/download/${GOOGLE_WO
     && chmod +x /usr/local/bin/gws \
     && gws --version
 
-# Install Agentmail
-RUN npm install -g agentmail-cli@latest
+# Install uv/uvx (standalone build; the base's copy is build-time only and off PATH)
+RUN curl -L "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-gnu.tar.gz" -o /tmp/uv.tgz \
+    && mkdir -p /tmp/uv \
+    && tar xzf /tmp/uv.tgz -C /tmp/uv --strip-components=1 \
+    && mv /tmp/uv/uv /tmp/uv/uvx /usr/local/bin/ \
+    && chmod +x /usr/local/bin/uv /usr/local/bin/uvx \
+    && rm -rf /tmp/uv.tgz /tmp/uv \
+    && uv --version && uvx --version
 
-# Install Google Workspace dependencies
-RUN uv pip install google-auth google-api-python-client
+# Install helm 3 (render/read charts locally; Flux's helm-controller is Helm 3)
+RUN curl -L "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" -o /tmp/helm.tgz \
+    && mkdir -p /tmp/helm \
+    && tar xzf /tmp/helm.tgz -C /tmp/helm --strip-components=1 \
+    && mv /tmp/helm/helm /usr/local/bin/helm \
+    && chmod +x /usr/local/bin/helm \
+    && rm -rf /tmp/helm.tgz /tmp/helm \
+    && helm version --short
+
+# Every binary the Dockerfile installs must actually resolve, or the build fails
+# here instead of the agent discovering it mid-task.
+RUN for b in dig host nslookup ip ss nc lsof file less zip unzip rsync sqlite3 \
+             shellcheck age pdftotext uv uvx helm gh kubectl sops yq jq gws cargo; do \
+        command -v "$b" >/dev/null || { echo "missing from PATH: $b" >&2; exit 1; }; \
+    done \
+    && echo "all expected CLIs resolve"
+
+# No pip/npm installs here on purpose. Runtime dependencies belong to the
+# HermesAgent CR: spec.hermes.packages.npm and .pip install into the data volume
+# ($HERMES_HOME/.npm-packages, .python-packages, served via PATH/PYTHONPATH), so
+# they survive image rebuilds and can change without a new image tag. Baking them
+# into the image also fights 1.x: the venv is sealed and node lives in the pm
+# store, off PATH, so `uv pip install` and a plain `npm install -g` both miss.
+# The one thing worth asserting is that the base still ships the google extra,
+# since the google-workspace skill's deps are baked upstream, not by the CR.
+RUN /opt/hermes/.venv/bin/python -c 'import googleapiclient, google.auth, google_auth_oauthlib, google_auth_httplib2, httplib2; print("google workspace deps present in the base venv")'
 
