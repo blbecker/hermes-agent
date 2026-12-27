@@ -63,6 +63,18 @@ COPY profile.d/ /etc/profile.d/
 RUN chmod 0644 /etc/profile.d/*.sh \
     && sh -c '. /etc/profile.d/00-hermes-pvc-path.sh && echo "profile.d PATH hook ok: $PATH"'
 
+# PYTHONPATH for volume-backed Python packages (CR packages.pip). The PATH hook above
+# covers executables but not import paths, and the 1.x base sets ENV PYTHONPATH to just
+# the repo + sealed venv site-packages. So packages the CR installs into
+# $HERMES_HOME/.python-packages land on disk and are importable by nothing: the gateway
+# (and every child it spawns) inherits only the base value. Append rather than replace,
+# and expand the inherited value, so an upstream Python or venv-path bump cannot drop
+# the sealed venv entry from this list.
+ENV PYTHONPATH=${PYTHONPATH}:/opt/data/.python-packages
+
+# Assert the append survived and the venv still resolves through the inherited value.
+RUN /opt/hermes/.venv/bin/python -c 'import os, sys, googleapiclient; p = os.environ["PYTHONPATH"]; assert "/opt/data/.python-packages" in p, p; print("PYTHONPATH wired:", p)'
+
 # Install kubectl
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
