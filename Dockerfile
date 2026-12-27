@@ -1,4 +1,9 @@
-ARG BASE_IMAGE_TAG=v0.23.6
+# Base is the 1.x line: the Hermes install is a sealed uv venv at /opt/hermes/.venv
+# and the pinned toolchain (uv, node, ffmpeg, ...) lives in the pm store under
+# /opt/hermes/tools -- neither uv nor the store's bin dirs are on PATH. Python
+# packages are added by rebuilding that venv upstream or by the HermesAgent CR's
+# packages.pip (volume-backed, PYTHONPATH), never by pip/uv into the image's venv.
+ARG BASE_IMAGE_TAG=v1.1.1@sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f
 FROM nousresearch/hermes-agent:${BASE_IMAGE_TAG}
 
 ARG GITHUB_CLI_VERSION=2.102.0
@@ -83,8 +88,19 @@ RUN curl -L https://github.com/googleworkspace/cli/releases/download/${GOOGLE_WO
     && gws --version
 
 # Install Agentmail
-RUN npm install -g agentmail-cli@latest
+# --prefix /usr/local is explicit: in 1.x node is a symlink into the pm store, so
+# npm's global prefix would otherwise resolve to that store's bin dir, which is
+# not on PATH for the agent -- the CLI would install and then be invisible.
+RUN npm install -g --prefix /usr/local agentmail-cli@latest \
+    && command -v agentmail \
+    && test -x /usr/local/bin/agentmail
 
-# Install Google Workspace dependencies
-RUN uv pip install google-auth google-api-python-client
+# Google Workspace Python deps are already in the 1.x base: the image builds its
+# venv with `pm.build_env --all-extras`, and pyproject's [google] extra pins
+# google-api-python-client / google-auth / -oauthlib / -httplib2 (the closure the
+# google-workspace skill needs). Nothing to install here -- the 0.x image added
+# them by hand because that base did not ship the extra.
+# Assert it at build time so a future base bump that drops the extra fails here
+# instead of in the agent at runtime.
+RUN /opt/hermes/.venv/bin/python -c 'import googleapiclient, google.auth, google_auth_oauthlib, google_auth_httplib2, httplib2; print("google workspace deps present in the base venv")'
 

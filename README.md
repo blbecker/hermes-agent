@@ -5,8 +5,9 @@
 Custom derivative of `nousresearch/hermes-agent` with Rust toolchain pre-installed.
 
 ## Features
-- Based on `nousresearch/hermes-agent:v2026.9.24`
+- Based on `nousresearch/hermes-agent:v1.1.1` (1.x: sealed venv at `/opt/hermes/.venv`, s6-overlay supervision)
 - Rust toolchain (stable) installed via rustup
+- kubectl, gh, sops, yq, jq, gws and the `agentmail` CLI pre-installed
 - Maintains upstream user and entrypoint
 - Automatic versioning with GitVersion
 - CI/CD pipeline with GitHub Actions
@@ -23,17 +24,21 @@ docker build . -t "${docker_tag}"
 
 ### Build from specific base version
 ```bash
-docker build --build-arg BASE_IMAGE_TAG=v2026.9.24 .
+docker build --build-arg BASE_IMAGE_TAG=v1.1.1 .
 ```
 
-### Test Rust installation
+### Test the additions
 ```bash
 docker run --rm "${docker_tag}" cargo --version
+docker run --rm "${docker_tag}" agentmail --help
+docker run --rm "${docker_tag}" /opt/hermes/.venv/bin/python -c 'import googleapiclient, google.auth'
 ```
 
 ## Usage
 
-The container inherits all functionality from the base hermes-agent image with Rust toolchain available.
+The container inherits all functionality from the base hermes-agent image (including its entrypoint and s6 supervision) with the extra toolchain available.
+
+Python packages are **not** installed into the image's venv: the 1.x base builds that venv from upstream's `[google]` extra, and anything else belongs in the HermesAgent CR's `spec.hermes.packages.pip` (volume-backed, served via `PYTHONPATH`).
 
 ```bash
 # Run and access shell
