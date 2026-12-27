@@ -7,7 +7,8 @@ Custom derivative of `nousresearch/hermes-agent` with Rust toolchain pre-install
 ## Features
 - Based on `nousresearch/hermes-agent:v1.1.1` (1.x: sealed venv at `/opt/hermes/.venv`, s6-overlay supervision)
 - Rust toolchain (stable) installed via rustup
-- kubectl, gh, sops, yq, jq and the `gws` CLI pre-installed
+- Pre-installed CLIs: `kubectl`, `gh`, `sops`, `yq`, `jq`, `gws`, `helm` (3.x), `uv`/`uvx`, `cargo`/`rustc`
+- Diagnostics and archives: `dig`/`host`/`nslookup` (bind9-dnsutils), `ip`/`ss`, `nc`, `lsof`, `file`, `less`, `zip`/`unzip`, `rsync`, `sqlite3`, `shellcheck`, `age`, `pdftotext`
 - No pip/npm packages baked in: agent CLIs and Python deps are installed by the HermesAgent CR (`spec.hermes.packages.npm` / `.pip`) onto the data volume
 - Maintains upstream user and entrypoint
 - Automatic versioning with GitVersion
