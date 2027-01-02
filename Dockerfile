@@ -3,7 +3,7 @@
 # /opt/hermes/tools -- neither uv nor the store's bin dirs are on PATH. Python
 # packages are added by rebuilding that venv upstream or by the HermesAgent CR's
 # packages.pip (volume-backed, PYTHONPATH), never by pip/uv into the image's venv.
-ARG BASE_IMAGE_TAG=v1.1.2@sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312
+ARG BASE_IMAGE_TAG=v1.1.3@sha256:321d1f195d57d4662b7a3677216017ee38ca0fd461e5a01ac2ccb5cac0545527
 FROM nousresearch/hermes-agent:${BASE_IMAGE_TAG}
 
 ARG GITHUB_CLI_VERSION=2.102.0
